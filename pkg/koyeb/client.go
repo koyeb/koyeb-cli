@@ -17,6 +17,10 @@ import (
 
 var authorizationHeaderRegexp = regexp.MustCompile("(?m)^Authorization:.*$")
 
+// tokenIDRegexp matches the secret `id` of a `token` object in a JSON response body, such as
+// the reply of /v1/organizations/{id}/switch: {"token":{"id":"<secret>","user_id":...}}.
+var tokenIDRegexp = regexp.MustCompile(`("token"\s*:\s*\{[^{}]*?"id"\s*:\s*")[^"]*(")`)
+
 // DebugTransport overrides the default HTTP transport to log the request and the response using our logger.
 type DebugTransport struct {
 	http.RoundTripper
@@ -41,9 +45,18 @@ func (t *DebugTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 
 	if respData, dumpErr := httputil.DumpResponse(resp, true); dumpErr == nil {
-		log.Debug(fmt.Sprintf("========== HTTP response ==========\n%s\n========== end of response ==========\n", respData))
+		log.Debug(fmt.Sprintf("========== HTTP response ==========\n%s\n========== end of response ==========\n", redactResponseDump(string(respData))))
 	}
 	return resp, nil
+}
+
+// redactResponseDump hides the tokens returned in response bodies, such as the organization
+// token returned by /v1/organizations/{id}/switch, unless --debug-full is set.
+func redactResponseDump(respData string) string {
+	if debugFull {
+		return respData
+	}
+	return tokenIDRegexp.ReplaceAllString(respData, "${1}<HIDDEN, add --debug-full to show the token>${2}")
 }
 
 func getApiClient() (*koyeb.APIClient, error) {
