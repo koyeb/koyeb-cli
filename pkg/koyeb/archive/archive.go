@@ -35,6 +35,10 @@ func Archive(path string, ignoreDirectories []string) (*tarball, error) {
 	if err != nil {
 		return nil, err
 	}
+	basePath, err = filepath.EvalSymlinks(basePath)
+	if err != nil {
+		return nil, err
+	}
 
 	tempFile, err := os.CreateTemp("", "koyeb-archive-*.tar.gz")
 	if err != nil {
@@ -73,8 +77,16 @@ func Archive(path string, ignoreDirectories []string) (*tarball, error) {
 			return fmt.Errorf("unable to get relative path for file '%s': %w", file, err)
 		}
 
+		var link string
+		if fi.Mode()&os.ModeSymlink != 0 {
+			link, err = os.Readlink(file)
+			if err != nil {
+				return fmt.Errorf("unable to read symlink '%s': %w", file, err)
+			}
+		}
+
 		// Create header
-		header, err := tar.FileInfoHeader(fi, "")
+		header, err := tar.FileInfoHeader(fi, link)
 		if err != nil {
 			return fmt.Errorf("unable to create header for file '%s': %w", file, err)
 		}
